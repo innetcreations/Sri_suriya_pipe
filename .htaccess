@@ -1,0 +1,8 @@
+# Safety net for Apache / LiteSpeed hosting. The site itself is served by Node.js, and this folder should live
+# OUTSIDE public_html. If it is ever reachable from the web by mistake, these rules keep private files private.
+<IfModule mod_authz_core.c>
+  <FilesMatch "^(\.env.*|\.secret|.*\.(db|db-wal|db-shm|sqlite|sqlite3|log|bak))$">
+    Require all denied
+  </FilesMatch>
+  RedirectMatch 404 ^/(data|_backups|tests|scripts|src|docs|node_modules)(/|$)
+</IfModule>

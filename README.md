@@ -126,7 +126,12 @@ cp .env.example .env && nano .env      # NODE_ENV=production, SITE_URL, ALLOWED_
 sudo npm i -g pm2 && pm2 start cluster.js --name suriya && pm2 save && pm2 startup
 ```
 Put Nginx in front with `proxy_pass http://127.0.0.1:3000;` and `sudo certbot --nginx -d your-domain`.
-“Webspace”-style PHP hosting cannot run this app (it needs Node.js 22).
+
+### cPanel / Webspace Kit (your own domain and hosting plan)
+If your plan has cPanel **Software → Setup Node.js App**, the whole application runs there with a permanent disk (logins, edits, enquiries, uploads and statistics all stay).
+Double-click `suriya.bat` → **16** (or `npm run webspace:pack`) to build the upload ZIP, then follow **`docs/WEBSPACE_KIT.md`**.
+The same guide explains the alternatives if your plan cannot run Node.js (a VPS, or Vercel with your own domain). Plain PHP-only hosting cannot run this app.
+Inside the panel, **Admin → System → Health** shows what the server sees (database engine, address, folders, HTTPS) and `npm run webspace:check` prints a readiness list.
 
 ### Production checklist
 - [ ] `NODE_ENV=production`, `SITE_URL=https://…`, `ALLOWED_HOSTS` = your domain(s), `TRUST_PROXY=1` behind a proxy

@@ -127,6 +127,34 @@ Supabase; run Lighthouse (mobile) on /, /products, /contact and /pvc-pipes-madur
 go / no-go list in simple words.
 ```
 
+### A10. Webspace Kit (cPanel) - your own domain and hosting plan
+Do the 2-minute check in `docs/WEBSPACE_KIT.md` section 0 first (is **Setup Node.js App** in your cPanel?).
+```
+/plan
+Read docs/WEBSPACE_KIT.md, app.js, src/config.js and scripts/webspace-pack.js. My hosting is Webspace Kit
+(cPanel). I have the domain YOURDOMAIN. Make me a numbered, beginner checklist for Path A (cPanel Setup
+Node.js App) with the exact fields to type in each cPanel screen. Do not change any code. Wait for my "go".
+```
+```
+/grill-me
+My cPanel does / does not show "Setup Node.js App" (tell me which: I will answer). Ask me, one question at a
+time, what you need to choose between Path A (cPanel), Path B (VPS) and Path C (Vercel with my own domain).
+Then give me the final choice with reasons and the first three steps.
+```
+```
+Run `npm run webspace:pack -- --no-prompt --domain YOURDOMAIN --email YOUR_EMAIL --data no`, show me the
+files in webspace-package/, and open SETUP-STEPS.txt. Then explain each step in simple words (/learn).
+Never print or commit the .env or the ZIP.
+```
+After uploading, if something fails (use a devops agent, `agency-*`):
+```
+/ralph-loop
+The site on my cPanel host shows: PASTE THE EXACT ERROR OR startup-error.log TEXT. Using docs/WEBSPACE_KIT.md
+section 6 and the Admin > Health page, find the cause. Change only .env settings or the hosting-panel steps
+unless a code change is truly needed. Do not touch src/security.js, src/auth.js or src/db.js. Run `npm test`
+at the end and show me the result.
+```
+
 ---
 
 ## B. Everyday jobs

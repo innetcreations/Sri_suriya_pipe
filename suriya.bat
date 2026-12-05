@@ -5,8 +5,8 @@ rem  Double-click it. Pick a number. Everything else is done for you.
 rem  Keep this file ASCII only and keep Windows (CRLF) line endings.
 rem ======================================================================
 setlocal EnableExtensions
-set "BAT_VERSION=1.1.0"
-set "BAT_DATE=2026-11-20"
+set "BAT_VERSION=1.2.0"
+set "BAT_DATE=2026-12-01"
 cd /d "%~dp0"
 title Sri Suriya Control Panel
 set "PORT=3000"
@@ -45,6 +45,7 @@ echo.
 echo     GOING LIVE
 echo      14   Vercel and hosting checklist
 echo      15   What changed - version history
+echo      16   Make the upload ZIP for Webspace Kit / cPanel hosting
 echo.
 echo       0   Exit
 echo.
@@ -66,6 +67,7 @@ if "%CH%"=="12" goto backupnow
 if "%CH%"=="13" goto resetadmin
 if "%CH%"=="14" goto vercel
 if "%CH%"=="15" goto changelog
+if "%CH%"=="16" goto webspace
 if "%CH%"=="0" goto quit
 goto menu
 
@@ -304,6 +306,18 @@ goto menu
 call :neednode
 if errorlevel 1 goto menu
 node scripts\vercel-check.js
+pause
+goto menu
+
+:webspace
+call :neednode
+if errorlevel 1 goto menu
+echo.
+echo   This builds one ZIP that you upload to your hosting panel (cPanel).
+echo   It will ask for your domain and your admin e-mail.
+echo.
+call npm run webspace:pack
+if exist "webspace-package" start "" "webspace-package"
 pause
 goto menu
 
