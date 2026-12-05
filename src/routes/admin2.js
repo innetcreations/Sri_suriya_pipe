@@ -305,7 +305,7 @@ module.exports = function mount(router, { A, page, wrap, needs, intId, FLASH }) 
       [!cfg.APP_IN_WEBROOT, 'App folder is outside the public web folder (public_html), so data/.env cannot be downloaded'],
       [cfg.IS_VERCEL || !/localhost/.test(cfg.SITE_URL) || !cfg.isProd, 'SITE_URL is your real address (not localhost) - needed for links, sitemap and e-mails'],
       [!ipLooksShared, 'Real visitor addresses are detected (if not, set CLIENT_IP_HEADER in .env - see docs/WEBSPACE_KIT.md)'],
-      [!!(S.smtp_host && S.notify_email), 'E-mail notifications for new enquiries are configured'],
+      [require('../mailer').emailjsConfigured(S) || !!(S.smtp_host && S.notify_email), 'E-mail notifications for new enquiries are configured'],
     ];
     page(req, res, { title: 'Health & cache', wide: true,
       body: html`<div class="a-cols"><section class="a-card"><h2>Server</h2><dl class="a-dl"><dt>Node.js</dt><dd>${process.version}</dd><dt>Process uptime</dt><dd>${Math.floor(process.uptime() / 3600)} h ${Math.floor(process.uptime() / 60) % 60} min</dd><dt>Memory (RSS)</dt><dd>${mb(m.rss)}</dd><dt>Database</dt><dd>${mb(fsize(path.join(cfg.DATA_DIR, 'app.db')))}</dd><dt>Cache</dt><dd>${cache.size()} entries · ${cache.stats.hits} hits / ${cache.stats.misses} misses</dd><dt>Load (1/5/15 min)</dt><dd>${os.loadavg().map((x) => x.toFixed(2)).join(' / ')}</dd><dt>Version stamp</dt><dd><code>${cache.version()}</code></dd></dl>
