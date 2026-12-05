@@ -42,6 +42,7 @@ function buildApp() {
   app.set('trust proxy', cfg.TRUST_PROXY);
   app.set('query parser', 'simple'); // ?a[b]=c style nested objects are never needed → no prototype-pollution surface
 
+  app.use(sec.realIp);
   app.use(compression({ threshold: 1024 }));
   app.use(sec.securityHeaders);
   app.use(sec.hostCheck);
@@ -83,7 +84,30 @@ function buildApp() {
 }
 
 // ───────────────────────── start-up
+// Hosts such as cPanel (Passenger) may start several copies of the app at the same moment. Only one of them may create the
+// tables, default content and first admin; the others wait here. (Vercel copies each have their own disk, so no lock there.)
+async function withInitLock(fn) {
+  if (cfg.IS_VERCEL) return fn();
+  const fs = require('fs');
+  const lock = path.join(cfg.DATA_DIR, '.init.lock');
+  const start = Date.now(); let have = false;
+  while (!have) {
+    try { fs.mkdirSync(lock); have = true; }
+    catch (e) {
+      if (!e || e.code !== 'EEXIST') return fn();                       // cannot lock (read-only disk ...) - just carry on
+      let age = 0; try { age = Date.now() - fs.statSync(lock).mtimeMs; } catch { continue; }
+      if (age > 60000 || Date.now() - start > 45000) { try { fs.rmdirSync(lock); } catch {} continue; }   // stale lock from a crashed start
+      await new Promise((r) => setTimeout(r, 250));
+    }
+  }
+  try { return await fn(); } finally { try { fs.rmdirSync(lock); } catch {} }
+}
+
 async function init() {
+  return withInitLock(initInner);
+}
+
+async function initInner() {
   crud.ensureTables();
   await supabase.start();   // restore the saved copy BEFORE default content is created (fresh Vercel / web-host start)
   seed.seed();
@@ -109,11 +133,16 @@ function maintenance() {
 async function main() {
   await init();
   const app = buildApp();
-  const server = app.listen(cfg.PORT, cfg.HOST, () => {
+  const onListening = () => {
     const w = cluster.worker ? ` (worker ${cluster.worker.id})` : '';
-    console.log(`[server] Sri Suriya Polymers listening on http://${cfg.HOST === '0.0.0.0' ? 'localhost' : cfg.HOST}:${cfg.PORT}${w} · ${cfg.isProd ? 'production' : 'development'} · admin: ${cfg.ADMIN_PATH}`);
+    if (cfg.IS_PASSENGER) console.log(`[server] Sri Suriya Polymers started under Passenger (cPanel Node.js) · ${cfg.isProd ? 'production' : 'development'} · ${cfg.SITE_URL}${cfg.ADMIN_PATH} · database: ${db.driver}`);
+    else console.log(`[server] Sri Suriya Polymers listening on http://${cfg.HOST === '0.0.0.0' ? 'localhost' : cfg.HOST}:${cfg.PORT}${w} · ${cfg.isProd ? 'production' : 'development'} · admin: ${cfg.ADMIN_PATH} · database: ${db.driver}`);
     if (!cfg.isProd) console.log('[server] Development mode – set NODE_ENV=production and SITE_URL=https://your-domain in .env when you go live.');
-  });
+    if (cfg.isProd && !cfg.IS_VERCEL && /localhost/.test(cfg.SITE_URL)) console.warn('[setup] SITE_URL is not set, so links, the sitemap and e-mails use "localhost". Set SITE_URL=https://your-domain in .env.');
+    if (cfg.APP_IN_WEBROOT) console.warn('[security] The app folder is inside the public web folder (public_html). Move it one level up so data/, .env and the database cannot be downloaded.');
+  };
+  // Passenger replaces the listen() call with its own socket, and expects the plain listen(port, callback) form.
+  const server = cfg.IS_PASSENGER ? app.listen(cfg.PORT, onListening) : app.listen(cfg.PORT, cfg.HOST, onListening);
   server.keepAliveTimeout = 65000; server.headersTimeout = 66000; server.requestTimeout = 30000;
 
   // maintenance only in one worker

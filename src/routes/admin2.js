@@ -289,6 +289,9 @@ module.exports = function mount(router, { A, page, wrap, needs, intId, FLASH }) 
     const fsize = (f) => { try { return fs.statSync(f).size; } catch { return 0; } };
     const mb = (n) => (n / 1048576).toFixed(1) + ' MB';
     const me = db.prepare('SELECT COUNT(*) n FROM users WHERE totp_enabled=1').get().n;
+    const seenIp = String(req.ip || '').replace(/^::ffff:/, '');
+    const ipLooksShared = cfg.isProd && !cfg.IS_VERCEL && (!seenIp || /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1$|fe80:|fc|fd)/i.test(seenIp));
+    const writable = (d) => { try { fs.accessSync(d, fs.constants.W_OK); return true; } catch { return false; } };
     const checks = [
       [cfg.HTTPS, 'Site is served over HTTPS (SITE_URL starts with https://)'],
       [cfg.isProd, 'NODE_ENV=production'],
@@ -299,11 +302,16 @@ module.exports = function mount(router, { A, page, wrap, needs, intId, FLASH }) 
       [!!cfg.ALLOWED_HOSTS.length, 'ALLOWED_HOSTS is set (blocks Host-header attacks)'],
       [!!process.env.APP_SECRET, 'APP_SECRET is set in the environment (so it survives re-deploys)'],
       [S.maintenance_mode !== '1', 'Maintenance mode is OFF'],
+      [!cfg.APP_IN_WEBROOT, 'App folder is outside the public web folder (public_html), so data/.env cannot be downloaded'],
+      [cfg.IS_VERCEL || !/localhost/.test(cfg.SITE_URL) || !cfg.isProd, 'SITE_URL is your real address (not localhost) - needed for links, sitemap and e-mails'],
+      [!ipLooksShared, 'Real visitor addresses are detected (if not, set CLIENT_IP_HEADER in .env - see docs/WEBSPACE_KIT.md)'],
       [!!(S.smtp_host && S.notify_email), 'E-mail notifications for new enquiries are configured'],
     ];
     page(req, res, { title: 'Health & cache', wide: true,
       body: html`<div class="a-cols"><section class="a-card"><h2>Server</h2><dl class="a-dl"><dt>Node.js</dt><dd>${process.version}</dd><dt>Process uptime</dt><dd>${Math.floor(process.uptime() / 3600)} h ${Math.floor(process.uptime() / 60) % 60} min</dd><dt>Memory (RSS)</dt><dd>${mb(m.rss)}</dd><dt>Database</dt><dd>${mb(fsize(path.join(cfg.DATA_DIR, 'app.db')))}</dd><dt>Cache</dt><dd>${cache.size()} entries · ${cache.stats.hits} hits / ${cache.stats.misses} misses</dd><dt>Load (1/5/15 min)</dt><dd>${os.loadavg().map((x) => x.toFixed(2)).join(' / ')}</dd><dt>Version stamp</dt><dd><code>${cache.version()}</code></dd></dl>
       <form method="post" action="${A}/health/cache" class="inl">${csrf(req)}<button class="a-btn">Clear cache</button></form> <form method="post" action="${A}/health/optimize" class="inl">${csrf(req)}<button class="a-btn a-btn--ghost">Optimise database</button></form></section>
+      <section class="a-card"><h2>Hosting</h2><dl class="a-dl"><dt>Running on</dt><dd>${cfg.HOSTING}</dd><dt>Database engine</dt><dd>${db.driver}</dd><dt>Site address</dt><dd>${cfg.SITE_URL}</dd><dt>Data folder</dt><dd>${writable(cfg.DATA_DIR) ? 'writable' : 'NOT writable'}</dd><dt>Image uploads to this server</dt><dd>${cfg.UPLOADS_WRITABLE ? 'available' : 'off (use Google Drive or a link)'}</dd><dt>Your address, as the site sees it</dt><dd>${seenIp || 'unknown'}${req.ipFromHeader ? ` (from ${req.ipFromHeader})` : ''}</dd></dl>
+      ${ipLooksShared ? html`<p class="a-note">This looks like a proxy address, not a real visitor. Rate limits and visitor counts would treat everyone as one person. Ask your host which header carries the visitor address, then set <code>CLIENT_IP_HEADER</code> in .env.</p>` : ''}</section>
       <section class="a-card"><h2>Content</h2><dl class="a-dl"><dt>Products</dt><dd>${count('products')}</dd><dt>Pages / articles</dt><dd>${count('pages')} / ${count('posts')}</dd><dt>Enquiries</dt><dd>${count('enquiries')}</dd><dt>Media files</dt><dd>${count('media')}</dd><dt>Users</dt><dd>${count('users')}</dd><dt>Active sessions</dt><dd>${db.prepare("SELECT COUNT(*) n FROM sessions WHERE expires_at>?").get(Date.now()).n}</dd></dl></section></div>
       <section class="a-card"><h2>Security checklist</h2><ul class="a-checks">${checks.map(([ok, label]) => html`<li class="${ok ? 'ok' : 'todo'}">${icon(ok ? 'check' : 'alert', 16)} ${label}</li>`)}</ul></section>` });
   });

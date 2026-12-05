@@ -22,9 +22,16 @@ const ROOT = path.resolve(__dirname, '..');
 })();
 
 const env = process.env;
-const isProd = env.NODE_ENV === 'production';
+// cPanel "Setup Node.js App" / CloudLinux / Passenger hosting (e.g. Webspace Kit): Passenger starts the app and tells it which socket to use.
+const IS_PASSENGER = typeof PhusionPassenger !== 'undefined' || !!(env.PASSENGER_APP_ENV || env.PASSENGER_INSTANCE_REGISTRY_DIR || env.IS_PASSENGER);
+const isProd = env.NODE_ENV === 'production' || (!env.NODE_ENV && IS_PASSENGER);
 const IS_VERCEL = !!(env.VERCEL || env.VERCEL_ENV || env.NOW_REGION || env.AWS_LAMBDA_FUNCTION_NAME || env.LAMBDA_TASK_ROOT || env.VERCEL_URL);
 const PORT = parseInt(env.PORT, 10) || 3000;
+// Which header carries the real visitor address when the host puts a proxy in front (Cloudflare: cf-connecting-ip, nginx: x-real-ip ...).
+// Leave empty to use the standard X-Forwarded-For handling.
+const CLIENT_IP_HEADER = /^[a-z0-9-]{3,40}$/i.test((env.CLIENT_IP_HEADER || '').trim()) ? env.CLIENT_IP_HEADER.trim().toLowerCase() : '';
+// If the app folder sits inside the public web folder, private files could be downloaded. The admin Health page warns about it.
+const APP_IN_WEBROOT = /[\\/](public_html|htdocs|httpdocs|wwwroot|www)([\\/]|$)/i.test(ROOT);
 
 function ensureWritableDir(dir, fallback) {
   try {
@@ -77,7 +84,9 @@ else if (trust === 'false') trust = false;
 else if (trust === 'true') trust = 1;
 
 module.exports = {
-  ROOT, DATA_DIR, UPLOAD_DIR, UPLOADS_WRITABLE, IS_VERCEL, PUBLIC_DIR: path.join(ROOT, 'public'),
+  ROOT, DATA_DIR, UPLOAD_DIR, UPLOADS_WRITABLE, IS_VERCEL, IS_PASSENGER, CLIENT_IP_HEADER, APP_IN_WEBROOT,
+  HOSTING: IS_VERCEL ? 'Vercel (serverless)' : IS_PASSENGER ? 'cPanel Node.js (Passenger)' : 'Standard Node.js server',
+  PUBLIC_DIR: path.join(ROOT, 'public'),
   isProd, PORT, HOST: env.HOST || '0.0.0.0',
   SITE_URL,
   HTTPS,

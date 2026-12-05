@@ -1,16 +1,21 @@
 'use strict';
+const fs = require('fs');
 const path = require('path');
 const cfg = require('./config');
 
-// Two interchangeable SQLite drivers with the same synchronous API:
-//   better-sqlite3 - default: a local file in DATA_DIR (fast; needs a host with a writable disk)
+// Interchangeable SQLite drivers with the same synchronous API (set DB_DRIVER in .env to force one; default "auto"):
+//   better-sqlite3 - a local file in DATA_DIR (fast). It is a native add-on, so some hosts cannot install it.
+//   node-sqlite    - the SQLite that is built into Node 22.5+ (node:sqlite). Nothing to install, so it works on cPanel /
+//                    shared hosting where better-sqlite3 fails. "auto" falls back to it when better-sqlite3 cannot load.
 //   libsql         - used when TURSO_DATABASE_URL is set: the same API, but the data lives in a cloud database
 //                    (Turso). A small local copy is kept for fast reads and every write goes to the cloud.
 //                    This is what lets the site + admin run on Vercel, whose disk is read-only.
 const wantLibsql = cfg.DB_DRIVER === 'libsql' || (cfg.DB_DRIVER === 'auto' && !!cfg.TURSO_URL);
+const wantNodeSqlite = cfg.DB_DRIVER === 'node-sqlite';
 if (cfg.DB_DRIVER === 'auto' && cfg.TURSO_URL && !cfg.TURSO_TOKEN) console.warn('[db] TURSO_DATABASE_URL is set but TURSO_AUTH_TOKEN is empty.');
 const isReplica = wantLibsql && !!cfg.TURSO_URL;
 let raw;
+let localDriver = 'better-sqlite3';
 const dbFile = path.join(cfg.DATA_DIR, 'app.db');
 const dbDir = path.dirname(dbFile);
 try { fs.mkdirSync(dbDir, { recursive: true }); } catch {}
@@ -21,18 +26,32 @@ if (wantLibsql) {
     ? new Libsql(path.join(cfg.DATA_DIR, 'replica.db'), { syncUrl: cfg.TURSO_URL, authToken: cfg.TURSO_TOKEN })
     : new Libsql(dbFile);
 } else {
-  let targetFile = dbFile;
+  // open a local SQLite file with the best driver this host can run
+  const openLocal = (file) => {
+    if (!wantNodeSqlite) {
+      try { return { r: new (require('better-sqlite3'))(file), name: 'better-sqlite3' }; }
+      catch (err) {
+        const unloadable = err && (err.code === 'MODULE_NOT_FOUND' || /bindings|\.node|invalid ELF|GLIBC|dlopen|NODE_MODULE_VERSION|Could not locate/i.test(err.message));
+        if (!unloadable || cfg.DB_DRIVER === 'better-sqlite3') throw err;
+        const ns = require('./db-nodesqlite');
+        if (!ns.available()) throw new Error(`better-sqlite3 could not be loaded (${String(err.message).split('\n')[0]}) and this Node.js (${process.version}) has no built-in SQLite. Use Node.js 22.13 or newer.`);
+        console.warn(`[db] better-sqlite3 is not usable here (${String(err.message).split('\n')[0]}) - using Node's built-in SQLite instead.`);
+      }
+    }
+    return { r: require('./db-nodesqlite').open(file), name: 'node-sqlite' };
+  };
+  let opened;
   try {
-    raw = new (require('better-sqlite3'))(targetFile);
+    opened = openLocal(dbFile);
   } catch (err) {
-    if (err && /directory does not exist|EROFS|readonly/i.test(err.message)) {
+    if (err && /directory does not exist|EROFS|readonly|unable to open/i.test(err.message)) {
       try { fs.mkdirSync('/tmp/ssp-data', { recursive: true }); } catch {}
-      targetFile = '/tmp/ssp-data/app.db';
-      raw = new (require('better-sqlite3'))(targetFile);
+      opened = openLocal('/tmp/ssp-data/app.db');
     } else {
       throw err;
     }
   }
+  raw = opened.r; localDriver = opened.name;
 }
 
 // ---- cloud replica helpers (no-ops for a plain local database)
@@ -56,7 +75,7 @@ const db = wantLibsql ? {
   backup: async (dest) => { raw.exec(`VACUUM INTO '${String(dest).replace(/'/g, "''")}'`); }, // libsql has no .backup(); VACUUM INTO makes the same consistent copy
   close: () => raw.close(),
 } : raw;
-Object.defineProperties(db, { isReplica: { value: isReplica }, driver: { value: wantLibsql ? 'libsql' : 'better-sqlite3' }, syncNow: { value: syncNow }, syncIfStale: { value: syncIfStale } });
+Object.defineProperties(db, { isReplica: { value: isReplica }, driver: { value: wantLibsql ? 'libsql' : localDriver }, syncNow: { value: syncNow }, syncIfStale: { value: syncIfStale } });
 if (isReplica) { syncNow(); const t = setInterval(syncNow, cfg.DB_SYNC_SECONDS * 1000); if (t.unref) t.unref(); }
 
 const tryPragma = (p) => { try { db.pragma(p); } catch (e) { if (!isReplica) throw e; /* some pragmas are not allowed on a cloud replica */ } };

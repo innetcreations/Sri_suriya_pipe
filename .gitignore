@@ -15,3 +15,7 @@ public/uploads/*
 
 # Local Netlify folder
 .netlify
+
+# Upload package built by npm run webspace:pack - contains your .env and admin password. Never commit it.
+webspace-package/
+startup-error.log

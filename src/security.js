@@ -44,6 +44,19 @@ function securityHeaders(req, res, next) {
   });
 }
 
+// Some hosts put a proxy in front of the app (Cloudflare, nginx, a hosting panel). Then every visitor would look like the proxy's
+// own address, which breaks rate limits and visitor counts. If CLIENT_IP_HEADER is set (e.g. cf-connecting-ip or x-real-ip),
+// take the visitor address from that header. Only set it when the header really is added by YOUR proxy.
+function realIp(req, res, next) {
+  const h = cfg.CLIENT_IP_HEADER;
+  if (h) {
+    let v = req.headers[h]; if (Array.isArray(v)) v = v[0];
+    v = String(v || '').split(',')[0].trim().replace(/^::ffff:/, '');
+    if (/^[0-9a-f:.]{3,45}$/i.test(v)) { Object.defineProperty(req, 'ip', { value: v, configurable: true, enumerable: true }); req.ipFromHeader = h; }
+  }
+  next();
+}
+
 // Reject requests whose Host header is not one of ALLOWED_HOSTS (prevents host-header poisoning of canonical URLs/emails).
 function hostCheck(req, res, next) {
   if (!cfg.ALLOWED_HOSTS.length) return next();
@@ -133,4 +146,4 @@ async function verifyTurnstile(token, ip) {
   } catch (e) { console.warn('[turnstile]', e.message); return true; /* fail open so a captcha outage never blocks real customers */ }
 }
 
-module.exports = { securityHeaders, hostCheck, originCheck, requireJson, limiters, probeGuard, issueFormToken, checkFormToken, verifyTurnstile, buildCsp };
+module.exports = { securityHeaders, realIp, hostCheck, originCheck, requireJson, limiters, probeGuard, issueFormToken, checkFormToken, verifyTurnstile, buildCsp };
