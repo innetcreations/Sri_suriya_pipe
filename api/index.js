@@ -21,6 +21,14 @@ function boot() {
       const server = require('../server');
       await server.init();
       app = server.buildApp();
+      const origRedirect = app.response.redirect;
+      app.response.redirect = function redirect(a, b) {
+        if (this.req && this.req.method !== 'GET' && this.req.method !== 'HEAD') {
+          if (typeof a !== 'number') return origRedirect.call(this, 303, a);
+          if (a === 302) return origRedirect.call(this, 303, b);
+        }
+        return origRedirect.apply(this, arguments);
+      };
     })().catch((e) => {
       bootError = e;
       bootErrorAt = Date.now();
@@ -54,6 +62,7 @@ module.exports = async (req, res) => {
       const origEnd = res.end.bind(res);
       res.end = (...args) => {
         if (res.statusCode === 302) res.statusCode = 303;
+        if (!res.headersSent) res.setHeader('x-ssp-status', String(res.statusCode));
         return origEnd(...args);
       };
     }
