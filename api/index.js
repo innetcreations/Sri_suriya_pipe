@@ -47,6 +47,17 @@ module.exports = async (req, res) => {
       }
     }
 
+    // Post/Redirect/Get on Vercel: Vercel converts 302 on POST into 307 (replaying POST). 303 always switches to GET.
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      const origWriteHead = res.writeHead.bind(res);
+      res.writeHead = (statusCode, ...rest) => origWriteHead(statusCode === 302 ? 303 : statusCode, ...rest);
+      const origEnd = res.end.bind(res);
+      res.end = (...args) => {
+        if (res.statusCode === 302) res.statusCode = 303;
+        return origEnd(...args);
+      };
+    }
+
     return new Promise((resolve, reject) => {
       res.on('finish', resolve);
       res.on('close', resolve);
