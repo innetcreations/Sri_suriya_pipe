@@ -25,7 +25,7 @@ Enter each **Key** and **Value** below. Check all three environments: **Producti
 | Variable Key | Where to get it | Description |
 | :--- | :--- | :--- |
 | **`APP_SECRET`** | Check your local `.env` file | Used for session encryption & security tokens. |
-| **`ADMIN_EMAIL`** | Check your local `.env` file (`pvcsudhakar@gmail.com`) | Primary administrator sign-in email. |
+| **`ADMIN_EMAIL`** | Your administrator email address | Primary administrator sign-in email. |
 | **`ADMIN_PASSWORD`** | Check your local `.env` file | Administrator sign-in password. |
 | **`SUPABASE_URL`** | Check your local `.env` file | Your Supabase project URL (`https://....supabase.co`). |
 | **`SUPABASE_SERVICE_KEY`** | Check your local `.env` file | Your Supabase server secret key (`sb_secret_...`). |

@@ -53,7 +53,7 @@ const SETTINGS = [
   s('hours', 'contact', 'text', 'Opening hours (display text)', 'Mon–Sat: 9:00 AM – 6:00 PM', { ph: true }),
   s('hours_schema', 'contact', 'text', 'Opening hours for Google (schema)', 'Mo-Sa 09:00-18:00', { help: 'Format: Mo-Sa 09:00-18:00' }),
   s('map_embed', 'contact', 'url', 'Google Maps embed URL', 'https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d6140.017555888764!2d78.01582189968607!3d9.857243990097867!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3b00d1c5dd778e2f%3A0x53b60ec1924326e9!2sSri%20Surya%20Polymers!5e0!3m2!1sen!2sin!4v1773320190830!5m2!1sen!2sin', { help: 'Google Maps → Share → Embed a map → copy the src="…" URL.' }),
-  s('map_link', 'contact', 'url', 'Google Maps place link', 'https://www.google.com/maps/search/?api=1&query=Sri+Surya+Polymers+Kappalur+Madurai'),
+  s('map_link', 'contact', 'url', 'Google Maps place link', 'https://www.google.com/maps/search/?api=1&query=Sri+Suriya+Polymers+Kappalur+Madurai'),
 
   // ---- social
   s('facebook', 'social', 'url', 'Facebook page', ''),

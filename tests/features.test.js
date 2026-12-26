@@ -261,3 +261,33 @@ test('every built-in theme has readable helper text (WCAG AA 4.5:1) on its backg
   const r = spawnSync(process.execPath, ['-e', code], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, DATA_DIR: fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'ssp-th-')) } });
   const out = JSON.parse(r.stdout.trim().split('\n').pop()); assert.ok(out.n >= 20); assert.deepEqual(out.bad, []);
 });
+
+test('seedThemes is idempotent (no cold-start cache version storm) and Vercel handler strips ?path=', async () => {
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'ssp-seed-'));
+  const code = `
+    const crud=require('./src/crud'); const th=require('./src/themes'); const c=require('./src/cache');
+    crud.ensureTables(); th.seedThemes(); const v1=c.version(); th.seedThemes(); const v2=c.version();
+    console.log(JSON.stringify({v1,v2}));`;
+  const r1 = spawnSync(process.execPath, ['-e', code], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, DATA_DIR: dir, APP_SECRET: 's'.repeat(48) } });
+  fs.rmSync(dir, { recursive: true, force: true });
+  const out1 = JSON.parse(r1.stdout.trim().split('\n').pop());
+  assert.equal(out1.v1, out1.v2, 'repeated seedThemes() calls must not bump cache version');
+
+  const vCode = `
+    const http=require('http'); const h=require('./api/index.js');
+    const srv=http.createServer(h);
+    srv.listen(0,'127.0.0.1', async () => {
+      const base='http://127.0.0.1:'+srv.address().port;
+      const rA=await fetch(base+'/admin?path=admin',{redirect:'manual'});
+      const rB=await fetch(base+'/api/index.js?path=ta/sizes&foo=1',{redirect:'manual'});
+      const rC=await fetch(base+'/admin/login',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:'email=a@b.c&password=x',redirect:'manual'});
+      console.log(JSON.stringify({locA:rA.headers.get('location'), sB:rB.status, bB:(await rB.text()).slice(0,500), sC:rC.status}));
+      srv.close(); process.exit(0);
+    });`;
+  const r2 = spawnSync(process.execPath, ['-e', vCode], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, VERCEL: '1', APP_SECRET: 'v'.repeat(48) } });
+  const out2 = JSON.parse(r2.stdout.trim().split('\n').pop());
+  assert.equal(out2.locA, '/admin/login?next=%2Fadmin', 'strips Vercel ?path= from admin redirect');
+  assert.equal(out2.sB, 200);
+  assert.match(out2.bB, /lang="ta"/, 'restores /ta/sizes route from /api/index.js?path=ta/sizes');
+  assert.equal(out2.sC, 303, 'POST redirects on Vercel use 303 See Other');
+});

@@ -4,6 +4,8 @@ docs
 _backups
 data
 .env
+.env.local
+.vercel
 *.bat
 *.log
 ANTIGRAVITY_PROMPTS.md

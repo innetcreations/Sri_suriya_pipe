@@ -13,9 +13,11 @@ export function initReveal() {
       const el = e.target; const d = parseInt(el.dataset.delay, 10) || 0;
       el.style.transitionDelay = d ? `${d}ms` : ''; el.classList.add('is-in'); io.unobserve(el);
     }
-  }, { rootMargin: '0px 0px -8% 0px', threshold: 0.08 });
+  }, { rootMargin: '80px 0px 80px 0px', threshold: 0.01 });
+  const showVisible = () => $$('[data-reveal]:not(.is-in)').forEach((el) => { const r = el.getBoundingClientRect(); if (r.top < window.innerHeight + 80) { el.classList.add('is-in'); io.unobserve(el); } });
   $$('[data-reveal]').forEach((el) => io.observe(el));
-  setTimeout(() => $$('[data-reveal]:not(.is-in)').forEach((el) => { const r = el.getBoundingClientRect(); if (r.top < window.innerHeight) el.classList.add('is-in'); }), 1200);
+  window.addEventListener('scroll', showVisible, { passive: true });
+  setTimeout(showVisible, 400);
 }
 
 export function initCounters() {

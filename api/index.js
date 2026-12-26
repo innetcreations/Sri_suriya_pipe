@@ -43,16 +43,32 @@ module.exports = async (req, res) => {
   try {
     if (!app) await boot();
 
-    // Vercel rewrites: if req.url matches internal handler path, restore original URL for Express routing
+    // Vercel rewrites: restore original path and strip Vercel's internal ?path=... param added by "/:path*"
+    const stripInternalPath = (raw) => {
+      try {
+        const u = new URL(raw, 'http://localhost');
+        u.searchParams.delete('path');
+        const q = u.searchParams.toString();
+        return u.pathname + (q ? '?' + q : '');
+      } catch {
+        return raw;
+      }
+    };
     const cleanPath = req.url.split('?')[0].replace(/\/+$/, '');
     if (cleanPath === '/api' || cleanPath === '/api/index' || cleanPath === '/api/index.js') {
-      const orig = req.headers['x-forwarded-uri'] || req.headers['x-matched-path'] || '/';
+      const orig = req.headers['x-forwarded-uri'] || req.headers['x-matched-path'] || '';
       const cleanOrig = orig.split('?')[0].replace(/\/+$/, '');
-      if (!cleanOrig || cleanOrig === '/api' || cleanOrig === '/api/index' || cleanOrig === '/api/index.js') {
-        req.url = '/';
+      if (cleanOrig && cleanOrig !== '/api' && cleanOrig !== '/api/index' && cleanOrig !== '/api/index.js') {
+        req.url = stripInternalPath(orig);
       } else {
-        req.url = orig;
+        const u = new URL(req.url, 'http://localhost');
+        const p = u.searchParams.get('path');
+        u.searchParams.delete('path');
+        const q = u.searchParams.toString();
+        req.url = (p ? '/' + String(p).replace(/^\/+/, '') : '/') + (q ? '?' + q : '');
       }
+    } else if (process.env.VERCEL || req.headers['x-vercel-id']) {
+      req.url = stripInternalPath(req.url);
     }
 
     // @vercel/node attaches its own res.redirect (which defaults to 307 Temporary Redirect) as an own property,

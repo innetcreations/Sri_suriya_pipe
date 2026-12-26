@@ -114,6 +114,7 @@
     var o = []; if (caps.local) o.push(['local', 'Store on this website']); if (caps.drive) o.push(['drive', 'Store in my Google Drive']);
     if (!o.length) o.push(['', 'Uploads unavailable – paste a link']);
     sel.innerHTML = o.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === caps.def ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('');
+    if (up && up.closest('label')) up.closest('label').hidden = !o[0][0];
   }
   function setTab(t) {
     if (!modal) return; picker.src = t === 'assets' ? 'assets' : '';
@@ -157,7 +158,9 @@
   }
   function uploadFiles(fileList, done) {
     if (!fileList || !fileList.length) return;
-    var fd = new FormData(); var tg = $('#media-target') && $('#media-target').closest('[hidden]') === null ? $('#media-target') : ($('#media-target-page') || $('#media-target')); fd.append('target', tg && tg.value ? tg.value : 'local'); Array.prototype.forEach.call(fileList, function (f) { fd.append('files', f); });
+    var tg = $('#media-target') && $('#media-target').closest('[hidden]') === null ? $('#media-target') : ($('#media-target-page') || $('#media-target'));
+    if (tg && !tg.value) { toast('This host cannot store files on disk. Connect Google Drive in Settings → Media, or use “Paste a link”.', 'err'); done([]); return; }
+    var fd = new FormData(); fd.append('target', tg && tg.value ? tg.value : 'local'); Array.prototype.forEach.call(fileList, function (f) { fd.append('files', f); });
     toast('Uploading…');
     fetch(BASE + '/media/upload', { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'x-csrf-token': CSRF, Accept: 'application/json' } })
       .then(function (r) { return r.json().catch(function () { return { error: 'Upload failed (HTTP ' + r.status + ')' }; }); })

@@ -135,12 +135,16 @@ const EVENTS = [
 
 function seedThemes() {
   const ins = db.prepare('INSERT OR IGNORE INTO themes(slug,name,kind,dark,vars,particles,sound_pack,pipes,custom_css,visitor,sort,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)');
-  db.transaction(() => BUILTIN.forEach((t, i) => ins.run(t.slug, t.name, t.kind, t.dark, JSON.stringify(t.vars), JSON.stringify(t.particles), t.sound_pack, JSON.stringify(t.pipes), '', t.visitor, i, nowISO())))();
+  let changed = 0;
+  db.transaction(() => BUILTIN.forEach((t, i) => {
+    if (ins.run(t.slug, t.name, t.kind, t.dark, JSON.stringify(t.vars), JSON.stringify(t.particles), t.sound_pack, JSON.stringify(t.pipes), '', t.visitor, i, nowISO()).changes) changed++;
+  }))();
   if (db.prepare('SELECT COUNT(*) n FROM events').get().n === 0) {
     const ev = db.prepare('INSERT INTO events(sort,active,i18n,created_at,updated_at,name,theme_slug,start_date,end_date,priority,greeting) VALUES(?,?,?,?,?,?,?,?,?,?,?)');
     db.transaction(() => EVENTS.forEach((e, i) => ev.run(i + 1, 1, JSON.stringify(e[6] ? { ta: { greeting: e[6] } } : {}), nowISO(), nowISO(), e[0], e[1], e[2], e[3], e[4], e[5])))();
+    changed++;
   }
-  cache.bump();
+  if (changed > 0) cache.bump();
 }
 
 // ───────────────────────── lookups

@@ -5,12 +5,27 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const net = require('node:net');
 
 const ROOT = path.resolve(__dirname, '..');
 const OWNER = { email: 'owner@example.com', password: 'Quartz-Lantern-2026!' };
+const BAD_PORTS = new Set([3659, 4045, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6697, 10080]);
+
+async function freePort() {
+  for (let i = 0; i < 10; i++) {
+    const p = await new Promise((res, rej) => {
+      const s = net.createServer();
+      s.unref();
+      s.on('error', rej);
+      s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => res(port)); });
+    });
+    if (!BAD_PORTS.has(p)) return p;
+  }
+  return 4100 + Math.floor(Math.random() * 500);
+}
 
 async function startServer({ port, env = {} } = {}) {
-  port = port || 3200 + Math.floor(Math.random() * 600);
+  port = port || await freePort();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ssp-test-'));
   const proc = spawn(process.execPath, ['server.js'], {
     cwd: ROOT,

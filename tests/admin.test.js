@@ -139,19 +139,25 @@ test('themes: 20+ built in, custom theme editor, global-event auto switching', a
   assert.match(css.text, /--primary:#ff0000/); assert.match(css.text, /--radius:4px/); assert.match(css.text, /Playfair/); assert.doesNotMatch(css.text, /<\/?style|<script|@import/i);
   assert.equal((await anon.get('/theme/..%2fsecret.css')).status, 404); assert.equal((await anon.get('/theme/nope.css')).status, 404);
   assert.equal((await owner.post('/admin/themes/qa-theme/activate')).status, 302);
+  // Ensure any seeded festival event covering today (e.g. Christmas/New Year) does not mask default-theme assertions
+  const appOpts = { fx_3d: '1', fx_particles: '1', fx_sound: '1', fx_loader: '1', fx_transitions: '1' };
+  assert.equal((await owner.post('/admin/settings/appearance', { ...appOpts, active_theme: 'qa-theme', theme_mode: 'fixed' })).status, 302);
   assert.match((await anon.get('/')).text, /\/theme\/qa-theme\.css/, 'new default theme is live');
   assert.match((await owner.get('/?preview_theme=professional')).text, /\/theme\/professional\.css/, 'admins can preview any theme');
   assert.match((await anon.get('/?preview_theme=professional')).text, /\/theme\/qa-theme\.css/, 'visitors cannot force a preview');
   const exp = await owner.get('/admin/themes/qa-theme.json'); assert.equal(JSON.parse(exp.text).name, 'QA Theme');
   const imp = await owner.post('/admin/themes/import', { json: exp.text }); assert.match(imp.location, /m=imported/);
   // festival switching: an event that covers today wins over the default theme
-  const ev = await owner.post('/admin/c/events/new', { name: 'QA Festival', theme_slug: 'halloween', start_date: todayIST(), end_date: todayIST(), priority: '5', greeting: 'Happy QA Day!', active: '1' }); assert.equal(ev.status, 302, ev.text.slice(0, 300));
+  assert.equal((await owner.post('/admin/settings/appearance', { ...appOpts, active_theme: 'qa-theme', theme_mode: 'events' })).status, 302);
+  const ev = await owner.post('/admin/c/events/new', { name: 'QA Festival', theme_slug: 'halloween', start_date: todayIST(), end_date: todayIST(), priority: '99', greeting: 'Happy QA Day!', active: '1' }); assert.equal(ev.status, 302, ev.text.slice(0, 300));
   const home = await anon.get('/'); assert.match(home.text, /\/theme\/halloween\.css/, 'event theme is applied automatically'); assert.match(home.text, /Happy QA Day!/);
   const evId = (await owner.get('/admin/c/events?q=QA')).text.match(/href="\/admin\/c\/events\/(\d+)"/)[1];
   assert.equal((await owner.post(`/admin/c/events/${evId}/delete`)).status, 302);
+  assert.equal((await owner.post('/admin/settings/appearance', { ...appOpts, active_theme: 'qa-theme', theme_mode: 'fixed' })).status, 302);
   assert.match((await anon.get('/')).text, /\/theme\/qa-theme\.css/, 'back to the default after the event');
   const badEv = await owner.post('/admin/c/events/new', { name: 'Bad', theme_slug: 'halloween', start_date: 'tomorrow', end_date: '12-31' }); assert.equal(badEv.status, 422);
   assert.equal((await owner.post('/admin/themes/qa-theme/delete')).status, 302); assert.match((await anon.get('/')).text, /\/theme\/professional\.css/, 'deleting the active theme falls back safely');
+  assert.equal((await owner.post('/admin/settings/appearance', { ...appOpts, active_theme: 'professional', theme_mode: 'events' })).status, 302);
   assert.equal((await owner.post('/admin/themes/professional/delete')).status, 302); assert.equal((await anon.get('/theme/professional.css')).status, 200, 'built-in themes cannot be deleted');
   assert.equal((await owner.post('/admin/themes/professional/reset')).status, 302);
 });
