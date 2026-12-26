@@ -100,7 +100,11 @@ function doPost(e) {
     var name = cleanName_(body.name, ext);
     var blob = Utilities.newBlob(bytes, mime, name);
     var file = DriveApp.getFolderById(FOLDER).createFile(blob);
-    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);   // needed so the public website can show it
+    // If the folder is already shared ("Anyone with the link"), new files inherit it (calling setSharing may throw Access denied).
+    var acc = file.getSharingAccess ? file.getSharingAccess() : null;
+    if (acc !== DriveApp.Access.ANYONE_WITH_LINK) {
+      file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);   // needed so the public website can show it
+    }
     return json_({ ok: true, id: file.getId(), name: file.getName() });
   } catch (err) {
     return json_({ ok: false, error: 'Upload failed: ' + String(err && err.message || err).slice(0, 160) });

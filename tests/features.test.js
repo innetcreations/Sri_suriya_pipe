@@ -179,6 +179,17 @@ test('Apps Script (docs/drive/Code.gs): key, folder lock, allowed types, real co
   const ok = gs.post({ action: 'upload', key: KEY, name: '../../My Logo (final).PNG', mime: 'image/png', folder: 'EVIL', data: b64 });
   assert.equal(ok.ok, true); assert.match(ok.id, /^[A-Za-z0-9_-]{20,}$/); assert.match(ok.name, /^My-Logo-final-\d{6}-\d{6}\.png$/, ok.name);
   assert.equal(gs.created[0].id, 'FOLDER123', 'the folder cannot be chosen by the request'); assert.deepEqual(gs.shared[0], ['ANYONE_WITH_LINK', 'VIEW']);
+  // Inherited folder sharing: if getSharingAccess() is already ANYONE_WITH_LINK, setSharing() is skipped safely
+  const inheritedSandbox = {
+    ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (s) => ({ s, setMimeType() { return this; } }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => ({ ADMIN_KEY: KEY, FOLDER_ID: 'FOLDER123' }[k]) }) },
+    Utilities: { base64Decode: (s) => Array.from(Buffer.from(s, 'base64')).map((b) => (b > 127 ? b - 256 : b)), newBlob: (bytes, mime, name) => ({ bytes, mime, name }), formatDate: () => '261119-120000' },
+    DriveApp: { Access: { ANYONE_WITH_LINK: 'ANYONE_WITH_LINK' }, Permission: { VIEW: 'VIEW' },
+      getFolderById: () => ({ createFile: (blob) => ({ getId: () => 'F' + 'y'.repeat(24), getName: () => blob.name, getSharingAccess: () => 'ANYONE_WITH_LINK', setSharing: () => { throw new Error('Access denied: DriveApp.'); } }) }) },
+  };
+  vm.createContext(inheritedSandbox); vm.runInContext(fs.readFileSync(path.join(ROOT, 'docs', 'drive', 'Code.gs'), 'utf8'), inheritedSandbox);
+  const inh = JSON.parse(inheritedSandbox.doPost({ postData: { contents: JSON.stringify({ action: 'upload', key: KEY, name: 'a.png', mime: 'image/png', data: b64 }) } }).s);
+  assert.equal(inh.ok, true, 'skips setSharing when file already inherits ANYONE_WITH_LINK');
   assert.match(loadAppsScript({}).post({ action: 'upload', key: 'x', mime: 'image/png', data: b64 }).error, /Not set up/);
 });
 
